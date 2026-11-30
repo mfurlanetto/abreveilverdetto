@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from ..markets import INSTRUMENTS, Quote
 from ..services import RateLimitedError
 from ..telegram_io import HTML, deps
-from ..text import esc
+from ..text import block, esc
 
 RATE_LIMITED_TEXT = "📈 Yahoo Finance mi chiede di rallentare: riprova tra un minuto."
 CLOSED_MARK = "*"
@@ -58,7 +58,7 @@ def format_report(quotes: dict[str, Quote], now: datetime, local_tz) -> str:
         lines.append(f"{labels[inst.symbol]:<{name_w}} {price:>{price_w}} {format_change(quote.change_pct)}{mark}")
 
     stamp = now.astimezone(local_tz).strftime("%d/%m/%Y %H:%M")
-    parts = [f"📈 <b>TROMBIN</b> · {stamp}", f"<pre>{esc(chr(10).join(lines))}</pre>"]
+    parts = [f"📈 <b>TROMBIN</b> · {stamp}", block("\n".join(lines))]
     notes = [
         "Variazione rispetto alla chiusura precedente.",
         "Oro e argento in $/oncia, petrolio in $/barile, gas in $/MMBtu, rame in $/libbra.",

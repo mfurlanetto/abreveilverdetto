@@ -63,7 +63,7 @@ def test_report_completo():
     text = format_report(parse_spark(SAMPLE), AT_SAMPLE, ROME)
     assert_valid_telegram_html(text)
     assert text.startswith("📈 <b>TROMBIN</b> · 09/11/2026 21:37")
-    pre = re.search(r"<pre>(.*)</pre>", text, re.S).group(1)
+    pre = re.search(r"<pre><code[^>]*>(.*)</code></pre>", text, re.S).group(1)
     rows = pre.split("\n")
     assert "FTSE MIB      51.399,88 ▲ +2,69% *" in rows
     assert "S&amp;P 500        7.571,13 ▲ +2,63%" in rows

@@ -41,7 +41,7 @@ def test_number_emoji_e_spaced_upper():
 
 def test_table_allinea_valori_multilinea_ed_esegue_escape():
     out = table([("Moneta", "Euro (EUR)\n<Lira>")], pad=8)
-    assert out == "<pre>Moneta: Euro (EUR)\n        &lt;Lira&gt;</pre>"
+    assert out == '<pre><code class="language-verdetto">Moneta: Euro (EUR)\n        &lt;Lira&gt;</code></pre>'
 
 
 @pytest.mark.parametrize(

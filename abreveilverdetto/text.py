@@ -55,6 +55,16 @@ def utc_offsets(zones: Iterable[str], now: datetime) -> list[str]:
     return [utc_offset(o) for o in sorted(offsets)]
 
 
+# Etichetta del blocco monospazio: su iOS Telegram mette l'icona "copia" nella riga
+# d'intestazione col nome del linguaggio, invece che sopra la prima riga di testo.
+BLOCK_LABEL = "verdetto"
+
+
+def block(text: str) -> str:
+    """Blocco monospazio (HTML Telegram) con etichetta; ``text`` non ancora escapato."""
+    return f'<pre><code class="language-{BLOCK_LABEL}">{esc(text)}</code></pre>'
+
+
 def table(rows: Iterable[tuple[str, str]], pad: int = 16) -> str:
     """Tabella chiave/valore monospazio; i valori multilinea vengono allineati."""
     lines = []
@@ -63,7 +73,7 @@ def table(rows: Iterable[tuple[str, str]], pad: int = 16) -> str:
         parts = str(value).split("\n")
         lines.append(prefix + parts[0])
         lines.extend(" " * pad + part for part in parts[1:])
-    return "<pre>" + esc("\n".join(lines)) + "</pre>"
+    return block("\n".join(lines))
 
 
 # --- Traduzione delle unità di misura dei cocktail -------------------------------------

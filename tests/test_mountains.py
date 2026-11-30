@@ -85,7 +85,10 @@ def test_elevation():
 def test_caption_reale():
     text = caption(CERVINO, parse_details(SAMPLE))
     assert_valid_telegram_html(text)
-    assert text.startswith("⛰ <b>CERVINO</b>\n<pre>Altitudine: 4.478 m\nNazione:    Italia\n            Svizzera\n")
+    assert text.startswith(
+        '⛰ <b>CERVINO</b>\n<pre><code class="language-verdetto">'
+        "Altitudine: 4.478 m\nNazione:    Italia\n            Svizzera\n"
+    )
     assert "Via Wikimedia Commons".lower() in text.lower() and "CC BY-SA 4.0" in text
     assert len(text) <= 1024
 

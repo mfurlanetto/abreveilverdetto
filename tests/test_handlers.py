@@ -450,7 +450,9 @@ async def test_montagna_con_foto_dati_e_attribuzioni(h, content):
     photo = h.api.last("sendPhoto").params
     assert photo["photo"] == "https://upload.wikimedia.org/thumb/1280px-Cervino.jpg"
     caption = photo["caption"]
-    assert caption.startswith("⛰ <b>CERVINO</b>\n<pre>Altitudine: 4.478 m\nNazione:    Italia\n")
+    assert caption.startswith(
+        '⛰ <b>CERVINO</b>\n<pre><code class="language-verdetto">Altitudine: 4.478 m\nNazione:    Italia\n'
+    )
     assert "Catena:     Alpi Pennine" in caption
     assert "Il Cervino è una montagna." in caption
     assert '<a href="https://it.wikipedia.org/wiki/Cervino">Wikipedia</a>' in caption
@@ -645,7 +647,7 @@ async def test_duello_partita_completa_falsa_partenza_e_classifica(h):
     await h.text("/bravitutti")
     board = h.api.last("sendMessage").params["text"]
     assert "<b>DUELLO 🔫</b> (V vinte, S perse)" in board and "Bob &lt;3:" in board
-    assert "<b>DITI PIÙ VELOCI 🔫</b>" in board and "<pre>1. Bob &lt;3:" in board
+    assert "<b>DITI PIÙ VELOCI 🔫</b>" in board and '<pre><code class="language-verdetto">1. Bob &lt;3:' in board
 
 
 async def test_duello_nessuno_spara_cancella_il_messaggio(h):
@@ -779,4 +781,6 @@ async def test_bravitutti_solo_morra(h):
     await h.text("/bravitutti")
     board = h.api.last("sendMessage").params["text"]
     assert "HIGHSCORES" not in board  # nessuna vittoria a 💯💯💯
-    assert "<pre>          V   S\nAlice:    1   0\nBob:      0   1</pre>" in board
+    assert '<pre><code class="language-verdetto">          V   S\nAlice:    1   0\nBob:      0   1</code></pre>' in (
+        board
+    )

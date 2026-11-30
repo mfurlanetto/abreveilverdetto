@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from .. import game
 from ..registry import Callback
 from ..telegram_io import HTML, deps, display_name, replace_with_media
-from ..text import esc, number_emoji
+from ..text import block, esc, number_emoji
 
 C100_COOLDOWN = timedelta(minutes=1)
 
@@ -123,7 +123,7 @@ async def bravitutti(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         names = [_short(name) for name, _ in c100]
         width = max(len(n) for n in names) + 2
         body = "\n".join(f"{n + ':':<{width}}{wins:>4}" for n, (_, wins) in zip(names, c100, strict=True))
-        sections.append(f"<b>HIGHSCORES 💯💯💯</b>\n<pre>{esc(body)}</pre>")
+        sections.append(f"<b>HIGHSCORES 💯💯💯</b>\n{block(body)}")
     if morra:
         sections.append(_wins_losses("MORRA CINESE ✊✋✌️", morra))
     if duels:
@@ -144,7 +144,7 @@ def _fastest(rows: list[tuple[str, int]]) -> str:
         f"{f'{i}.':<{rank}}{n + ':':<{width}}{sec:>6} s"
         for i, (n, sec) in enumerate(zip(names, seconds, strict=True), start=1)
     ]
-    return f"<b>DITI PIÙ VELOCI 🔫</b> (record di reazione al FUOCO!)\n<pre>{esc(chr(10).join(lines))}</pre>"
+    return f"<b>DITI PIÙ VELOCI 🔫</b> (record di reazione al FUOCO!)\n{block(chr(10).join(lines))}"
 
 
 def _wins_losses(title: str, rows: list[tuple[str, int, int]]) -> str:
@@ -152,7 +152,7 @@ def _wins_losses(title: str, rows: list[tuple[str, int, int]]) -> str:
     width = max(len(n) for n in names) + 2
     header = f"{'':<{width}}{'V':>4}{'S':>4}"
     lines = [f"{n + ':':<{width}}{w:>4}{lo:>4}" for n, (_, w, lo) in zip(names, rows, strict=True)]
-    return f"<b>{title}</b> (V vinte, S perse)\n<pre>{esc(chr(10).join([header, *lines]))}</pre>"
+    return f"<b>{title}</b> (V vinte, S perse)\n{block(chr(10).join([header, *lines]))}"
 
 
 C100_ANSWER = Callback("c100", r"\d+:[yn]", on_c100)

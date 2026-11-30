@@ -152,7 +152,7 @@ def test_diti_piu_veloci_allineati_senza_spazi_iniziali():
     from abreveilverdetto.commands.centocento import _fastest
 
     rows = [(f"Giocatore {i}", 100 * i) for i in range(1, 12)]
-    body = re.search(r"<pre>(.*)</pre>", _fastest(rows), re.S).group(1).split("\n")
+    body = re.search(r"<pre><code[^>]*>(.*)</code></pre>", _fastest(rows), re.S).group(1).split("\n")
     assert all(not line[0].isspace() for line in body)
     assert len({line.index("Giocatore") for line in body}) == 1
     assert len({len(line) for line in body}) == 1

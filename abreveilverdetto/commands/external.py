@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from .. import emoji
 from ..services import ServiceError
 from ..telegram_io import HTML, deps, replace_with_media, replace_with_remote_photo
-from ..text import esc, signed, spaced_upper, table, translate_measure, utc_offsets
+from ..text import block, esc, signed, spaced_upper, table, translate_measure, utc_offsets
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ async def comune(query: CallbackQuery, context: ContextTypes.DEFAULT_TYPE) -> No
     if weather:
         rows.append(f"{weather.temperature:.1f} °C - {weather.description.capitalize()}")
 
-    caption = f"{title}\n<pre>{esc(chr(10).join(rows))}</pre>"
+    caption = f"{title}\n" + block("\n".join(rows))
     if weather:
         await replace_with_remote_photo(query, weather.icon_url, caption)
     else:
