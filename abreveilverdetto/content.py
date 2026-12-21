@@ -28,9 +28,10 @@ TEXT_LISTS = (
     "santi_frasi",
     "morra_battute",
     "duello_battute",
+    "freccette_battute",
 )
 # Liste con i segnaposto {vincitore} e {perdente}
-FINALE_LISTS = ("morra_battute", "duello_battute")
+FINALE_LISTS = ("morra_battute", "duello_battute", "freccette_battute")
 
 MAGIC_DECKS = {
     "special": ("⭐", "Special", "magic_cards/special"),

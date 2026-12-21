@@ -118,3 +118,34 @@ CREATE TABLE IF NOT EXISTS duel_stats (
 );
 -- Record personale di reazione al "FUOCO!" (ms), per "DITI PIÙ VELOCI" in /bravitutti.
 ALTER TABLE duel_stats ADD COLUMN IF NOT EXISTS best_ms INTEGER;
+
+-- Freccette: partite in corso e concluse (eliminate dopo 7 giorni).
+CREATE TABLE IF NOT EXISTS darts_games (
+    id              BIGSERIAL PRIMARY KEY,
+    chat_id         BIGINT      NOT NULL,
+    challenger_id   BIGINT      NOT NULL,
+    challenger_name TEXT        NOT NULL,
+    opponent_id     BIGINT,
+    opponent_name   TEXT,
+    status          TEXT        NOT NULL,
+    throws          TEXT        NOT NULL DEFAULT '',
+    dice_ids        TEXT        NOT NULL DEFAULT '',
+    deadline        TIMESTAMPTZ,
+    message_id      BIGINT,
+    created_at      TIMESTAMPTZ NOT NULL,
+    updated_at      TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS darts_games_created_at_idx ON darts_games (created_at);
+CREATE INDEX IF NOT EXISTS darts_games_deadline_idx ON darts_games (deadline)
+    WHERE status IN ('open', 'playing', 'throwing');
+
+-- Freccette: vittorie, sconfitte e record di punti in una partita (per /bravitutti).
+CREATE TABLE IF NOT EXISTS darts_stats (
+    chat_id   BIGINT  NOT NULL,
+    user_id   BIGINT  NOT NULL,
+    user_name TEXT    NOT NULL,
+    wins      INTEGER NOT NULL DEFAULT 0,
+    losses    INTEGER NOT NULL DEFAULT 0,
+    best      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, user_id)
+);

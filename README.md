@@ -10,7 +10,7 @@ Pensato per girare gratis su **Render** (web service Docker, webhook) con databa
 `/start` (o `/menu`) apre il menu a bottoni: saluti, CTS, DPCM, Conte, bimbe, COVID, giurato, torta,
 Fibonacci, ghesboro, Pokémon, cocktail, santi, Magic, Lercio, parola (parola a caso dal Wikizionario con
 la sua definizione), accadde oggi (eventi in evidenza del giorno su Wikipedia),
-🎮 giochi (sottomenu con morra, duello e 💯💯💯),
+🎮 giochi (sottomenu con morra, duello, 💯💯💯 e freccette),
 🗺 geografia (sottomenu con nazione, comune con meteo, e montagna: una vetta a caso nel mondo con foto,
 altitudine, nazione, catena e descrizione),
 trombin (indici di borsa e materie prime: ultimo valore e variazione % sulla chiusura precedente).
@@ -20,7 +20,7 @@ Regola: ogni funzione è un pulsante; i comandi slash restano solo dove un pulsa
 | Comando | |
 |---|---|
 | `/start`, `/menu` | Apre il menu a bottoni |
-| `/bravitutti` | Classifiche della chat: vittorie a 💯💯💯, vittorie/sconfitte a morra cinese e duello, top 10 dei "diti più veloci" del duello (solo slash, per scelta) |
+| `/bravitutti` | Classifiche della chat: vittorie a 💯💯💯, vittorie/sconfitte a morra cinese e duello, top 10 dei "diti più veloci" del duello, vinte/perse e record delle freccette (solo slash, per scelta) |
 | (testo con "15" e "18") | Risposta sulla briscola |
 
 ### ✊ Morra cinese
@@ -56,6 +56,18 @@ anche la rete di ognuno. Battute finali in `data/duello_battute.json`.
 Ogni colpo valido aggiorna il record personale di reazione (anche se il duello poi viene annullato):
 `/bravitutti` mostra la top 10 "DITI PIÙ VELOCI" della chat. Le falsi partenze non hanno un tempo.
 
+### 🎯 Freccette
+In gruppo tra due persone (🎮 GIOCHI → 🎯 FRECCETTE): 3 turni da 3 freccette a testa, a turni alterni,
+vince il totale più alto; in caso di parità spareggio a una freccetta a testa finché uno supera l'altro.
+Il lancio è il 🎯 animato di Telegram ([`sendDice`](https://core.telegram.org/bots/api#senddice), valore
+1-6 estratto da Telegram): lo invia il bot quando chi è di turno preme 🎯 LANCIA, quindi non si può
+truccare né inoltrare. Punti: 6 (centro) 50, 5 → 25, 4 → 15, 3 → 10, 2 → 5, 1 (fuori) 0; il
+significato dei valori non è documentato da Telegram. Il punteggio compare dopo l'animazione (stima
+di 3,5 secondi) e a fine turno i 🎯 vengono cancellati con una sola chiamata. Sfida da accettare entro
+5 minuti, 60 secondi per lanciare: altrimenti la partita è annullata (non conta in classifica) e i
+messaggi cancellati. `/bravitutti` mostra vinte, perse e record di punti in una partita (solo i 9
+lanci regolari). Battute finali in `data/freccette_battute.json`.
+
 ### 💯💯💯
 Ogni tiro vale un multiplo di 5 tra 5 e 100. Dopo il primo tiro si può tentare un secondo giro:
 vince chi fa **esattamente 100**. Un tentativo al minuto per utente; record giornaliero per chat
@@ -76,6 +88,7 @@ abreveilverdetto/
     centocento.py   💯💯💯 e /bravitutti
     morra.py        morra cinese: sfida, mosse segrete, risultato
     duello.py       duello: sfida, "FUOCO!" dal timer, colpi
+    freccette.py    freccette: sfida, lanci con sendDice, pulizia dei 🎯
     giochi.py       scadenze comuni dei giochi per il timer
     fibonacci.py    Fibonacci (menu con richiesta del numero massimo)
     chat.py         messaggi liberi (15 e 18, risposte a Fibonacci)
@@ -89,7 +102,8 @@ abreveilverdetto/
   game.py       regole pure di 💯💯💯 e Fibonacci
   morra.py      regole pure della morra cinese (al meglio di 3, scadenze)
   duel.py       regole pure del duello (al meglio di 3, falsa partenza, scadenze)
-  deadlines.py  timer che si sveglia alla prossima scadenza (morra e duello)
+  darts.py      regole pure delle freccette (turni, punteggi, spareggio, scadenze)
+  deadlines.py  timer che si sveglia alla prossima scadenza (morra, duello e freccette)
   wiktionary.py estrazione delle definizioni italiane dal wikitext del Wikizionario
   onthisday.py  feed "accadde oggi" di Wikipedia: lettura e nome/URL della pagina del giorno
   mountains.py  montagne: dati da data/mountains.json, descrizione e foto (con licenza) da Wikipedia

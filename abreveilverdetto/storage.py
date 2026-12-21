@@ -15,7 +15,8 @@ from importlib import resources
 from typing import Any, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from . import duel
+from . import darts, duel
+from .darts import DartsError, DartsGame
 from .duel import DuelError, DuelGame
 from .morra import ACCEPT_TIMEOUT, EXPIRED, FINISHED, OPEN, MorraError, MorraGame, RoundResult
 
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 MorraAction = Callable[[MorraGame], tuple[MorraGame, RoundResult | None]]
 DuelAction = Callable[[DuelGame], tuple[DuelGame, duel.Round | None]]
+DartsAction = Callable[[DartsGame], DartsGame]
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,16 @@ class Storage(Protocol):
     async def duel_leaderboard(self, chat_id: int, limit: int = 20) -> list[tuple[str, int, int]]: ...
     async def fastest_fingers(self, chat_id: int, limit: int = 10) -> list[tuple[str, int]]: ...
 
+    async def create_darts(
+        self, chat_id: int, challenger_id: int, challenger_name: str, now: datetime
+    ) -> DartsGame: ...
+    async def get_darts(self, game_id: int) -> DartsGame | None: ...
+    async def apply_darts(self, game_id: int, action: DartsAction) -> DartsGame: ...
+    async def set_darts_message(self, game_id: int, message_id: int) -> None: ...
+    async def due_darts(self, now: datetime) -> list[DartsGame]: ...
+    async def next_darts_deadline(self) -> datetime | None: ...
+    async def darts_leaderboard(self, chat_id: int, limit: int = 20) -> list[tuple[str, int, int, int]]: ...
+
 
 # --------------------------------------------------------------------------------------
 # Implementazione in memoria
@@ -142,6 +154,11 @@ class MemoryStorage:
         self._next_duel = 1
         # (chat_id, user_id) -> [nome, vittorie, sconfitte, record ms o None]
         self._duel_stats: dict[tuple[int, int], list] = {}
+        self._darts: dict[int, DartsGame] = {}
+        self._darts_created: dict[int, datetime] = {}
+        self._next_darts = 1
+        # (chat_id, user_id) -> [nome, vittorie, sconfitte, record punti]
+        self._darts_stats: dict[tuple[int, int], list] = {}
 
     async def setup(self) -> None:
         logger.warning("DATABASE_URL non impostato: uso storage in memoria (dati persi al riavvio)")
@@ -215,7 +232,11 @@ class MemoryStorage:
             for gid in old_duels:
                 self._duels.pop(gid, None)
                 self._duel_created.pop(gid, None)
-            return len(old) + len(old_morra) + len(old_duels)
+            old_darts = [gid for gid, created in self._darts_created.items() if created < older_than]
+            for gid in old_darts:
+                self._darts.pop(gid, None)
+                self._darts_created.pop(gid, None)
+            return len(old) + len(old_morra) + len(old_duels) + len(old_darts)
 
     async def create_morra(
         self,
@@ -355,6 +376,54 @@ class MemoryStorage:
     async def fastest_fingers(self, chat_id: int, limit: int = 10) -> list[tuple[str, int]]:
         rows = [(n, ms) for (cid, _), (n, _, _, ms) in self._duel_stats.items() if cid == chat_id and ms is not None]
         rows.sort(key=lambda r: (r[1], r[0]))
+        return rows[:limit]
+
+    async def create_darts(self, chat_id: int, challenger_id: int, challenger_name: str, now: datetime) -> DartsGame:
+        async with self._lock:
+            game = DartsGame(
+                id=self._next_darts,
+                chat_id=chat_id,
+                challenger_id=challenger_id,
+                challenger_name=challenger_name,
+                status=darts.OPEN,
+                updated_at=now,
+                deadline=now + darts.ACCEPT_TIMEOUT,
+            )
+            self._next_darts += 1
+            self._darts[game.id] = game
+            self._darts_created[game.id] = now
+            return game
+
+    async def get_darts(self, game_id: int) -> DartsGame | None:
+        return self._darts.get(game_id)
+
+    async def apply_darts(self, game_id: int, action: DartsAction) -> DartsGame:
+        async with self._lock:
+            game = self._darts.get(game_id)
+            if game is None:
+                raise DartsError("Partita non trovata")
+            new = action(game)
+            self._darts[game_id] = new
+            for uid, name, win, loss, points in _darts_results(game, new):
+                row = self._darts_stats.setdefault((new.chat_id, uid), [name, 0, 0, 0])
+                row[0], row[1], row[2], row[3] = name, row[1] + win, row[2] + loss, max(row[3], points)
+            return new
+
+    async def set_darts_message(self, game_id: int, message_id: int) -> None:
+        async with self._lock:
+            if game_id in self._darts:
+                self._darts[game_id] = replace(self._darts[game_id], message_id=message_id)
+
+    async def due_darts(self, now: datetime) -> list[DartsGame]:
+        return [g for g in self._darts.values() if g.is_due(now)]
+
+    async def next_darts_deadline(self) -> datetime | None:
+        deadlines = [g.deadline for g in self._darts.values() if g.is_active and g.deadline is not None]
+        return min(deadlines, default=None)
+
+    async def darts_leaderboard(self, chat_id: int, limit: int = 20) -> list[tuple[str, int, int, int]]:
+        rows = [(n, w, lo, b) for (cid, _), (n, w, lo, b) in self._darts_stats.items() if cid == chat_id]
+        rows.sort(key=lambda r: (-r[1], r[2], -r[3], r[0]))
         return rows[:limit]
 
     async def get_file_id(self, key: str) -> str | None:
@@ -530,7 +599,8 @@ class PostgresStorage:
         status = await self.pool.execute("DELETE FROM c100_games WHERE created_at < $1", older_than)
         morra = await self.pool.execute("DELETE FROM morra_games WHERE created_at < $1", older_than)
         duels = await self.pool.execute("DELETE FROM duel_games WHERE created_at < $1", older_than)
-        return sum(int(r.split()[-1]) for r in (status, morra, duels))
+        darts_ = await self.pool.execute("DELETE FROM darts_games WHERE created_at < $1", older_than)
+        return sum(int(r.split()[-1]) for r in (status, morra, duels, darts_))
 
     async def create_morra(
         self,
@@ -775,6 +845,97 @@ class PostgresStorage:
         )
         return [(r["user_name"], r["best_ms"]) for r in rows]
 
+    async def create_darts(self, chat_id: int, challenger_id: int, challenger_name: str, now: datetime) -> DartsGame:
+        row = await self.pool.fetchrow(
+            """
+            INSERT INTO darts_games (chat_id, challenger_id, challenger_name, status, created_at, updated_at, deadline)
+            VALUES ($1, $2, $3, $4, $5, $5, $6)
+            RETURNING *
+            """,
+            chat_id,
+            challenger_id,
+            challenger_name,
+            darts.OPEN,
+            now,
+            now + darts.ACCEPT_TIMEOUT,
+        )
+        return _darts_from_row(row)
+
+    async def get_darts(self, game_id: int) -> DartsGame | None:
+        row = await self.pool.fetchrow("SELECT * FROM darts_games WHERE id = $1", game_id)
+        return _darts_from_row(row) if row else None
+
+    async def apply_darts(self, game_id: int, action: DartsAction) -> DartsGame:
+        # FOR UPDATE: lanci, click doppi e scadenze del timer vengono serializzati sulla stessa partita.
+        async with self.pool.acquire() as conn, conn.transaction():
+            row = await conn.fetchrow("SELECT * FROM darts_games WHERE id = $1 FOR UPDATE", game_id)
+            if row is None:
+                raise DartsError("Partita non trovata")
+            game = _darts_from_row(row)
+            new = action(game)  # DartsError -> rollback
+            await conn.execute(
+                """
+                UPDATE darts_games SET
+                    status = $2, opponent_id = $3, opponent_name = $4, throws = $5, dice_ids = $6,
+                    deadline = $7, updated_at = $8
+                WHERE id = $1
+                """,
+                game_id,
+                new.status,
+                new.opponent_id,
+                new.opponent_name,
+                new.throws,
+                new.dice_ids,
+                new.deadline,
+                new.updated_at,
+            )
+            for uid, name, win, loss, points in _darts_results(game, new):
+                await conn.execute(
+                    """
+                    INSERT INTO darts_stats AS d (chat_id, user_id, user_name, wins, losses, best)
+                    VALUES ($1, $2, $3, $4, $5, $6)
+                    ON CONFLICT (chat_id, user_id) DO UPDATE SET
+                        user_name = EXCLUDED.user_name,
+                        wins = d.wins + EXCLUDED.wins,
+                        losses = d.losses + EXCLUDED.losses,
+                        best = GREATEST(d.best, EXCLUDED.best)
+                    """,
+                    new.chat_id,
+                    uid,
+                    name,
+                    win,
+                    loss,
+                    points,
+                )
+            return new
+
+    async def set_darts_message(self, game_id: int, message_id: int) -> None:
+        await self.pool.execute("UPDATE darts_games SET message_id = $2 WHERE id = $1", game_id, message_id)
+
+    async def due_darts(self, now: datetime) -> list[DartsGame]:
+        rows = await self.pool.fetch(
+            "SELECT * FROM darts_games WHERE status = ANY($2::text[]) AND deadline <= $1 ORDER BY deadline",
+            now,
+            list(darts.ACTIVE),
+        )
+        return [_darts_from_row(r) for r in rows]
+
+    async def next_darts_deadline(self) -> datetime | None:
+        return await self.pool.fetchval(
+            "SELECT min(deadline) FROM darts_games WHERE status = ANY($1::text[])", list(darts.ACTIVE)
+        )
+
+    async def darts_leaderboard(self, chat_id: int, limit: int = 20) -> list[tuple[str, int, int, int]]:
+        rows = await self.pool.fetch(
+            """
+            SELECT user_name, wins, losses, best FROM darts_stats
+            WHERE chat_id = $1 ORDER BY wins DESC, losses, best DESC, user_name LIMIT $2
+            """,
+            chat_id,
+            limit,
+        )
+        return [(r["user_name"], r["wins"], r["losses"], r["best"]) for r in rows]
+
     async def get_file_id(self, key: str) -> str | None:
         return await self.pool.fetchval("SELECT file_id FROM media_file_ids WHERE media_key = $1", key)
 
@@ -810,6 +971,20 @@ def _duel_from_row(row: Any) -> DuelGame:
     data = dict(row)
     data.pop("created_at", None)
     return DuelGame(**data)
+
+
+def _darts_results(old: DartsGame, new: DartsGame) -> list[tuple[int, str, int, int, int]]:
+    """(user_id, nome, vittoria, sconfitta, punti) dei due giocatori se la partita è appena finita."""
+    if old.status == darts.FINISHED or new.status != darts.FINISHED:
+        return []
+    side = new.winner_side
+    return [(new.user(s), new.name(s), int(s == side), int(s != side), new.total(s)) for s in (1, 2)]
+
+
+def _darts_from_row(row: Any) -> DartsGame:
+    data = dict(row)
+    data.pop("created_at", None)
+    return DartsGame(**data)
 
 
 def create_storage(database_url: str | None) -> Storage:
