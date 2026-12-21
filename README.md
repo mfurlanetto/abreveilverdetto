@@ -67,7 +67,8 @@ Solo chi ha avviato la partita può premere "Yes/No".
 ```
 abreveilverdetto/
   __main__.py   avvio: webhook se c'è un URL pubblico (WEBHOOK_BASE_URL/RENDER_EXTERNAL_URL), altrimenti polling
-  app.py        costruzione dell'Application e registrazione degli handler
+  app.py        costruzione dell'Application e registrazione degli handler (con log di ogni update)
+  web.py        server HTTP: webhook su /telegram, controllo di salute su / e /health
   commands/     comandi divisi per tipo; __init__.py contiene il registro COMMANDS e il menu
     quotes.py       frasi a caso e CTS
     images.py       immagini locali e Magic
@@ -175,13 +176,21 @@ Due modi equivalenti:
   regione Frankfurt; in *Environment* aggiungi le stesse tre variabili.
 
 Non servono altre impostazioni: Render imposta `PORT` e `RENDER_EXTERNAL_URL`, e all'avvio il bot
-registra da solo il webhook su `https://<servizio>.onrender.com/telegram`. Lascia vuoto l'health check.
+registra da solo il webhook su `https://<servizio>.onrender.com/telegram`. Come *Health Check Path*
+si può indicare `/health` (risponde 200 "ok" senza toccare il database).
 
 Piano Free ([documentazione Render](https://render.com/docs/free)): 750 ore-istanza al mese per workspace,
 consumate solo mentre il servizio è acceso; si spegne dopo 15 minuti senza traffico e si riaccende
 in circa un minuto alla prima richiesta. Telegram ritenta la consegna, quindi il primo messaggio dopo
 una pausa arriva in ritardo ma non va perso (il bot non scarta mai gli update in coda). Non usare il
 Postgres gratuito di Render: scade dopo 30 giorni.
+
+Durante il risveglio Render può rispondere a Telegram `429 Too Many Requests` (visibile con
+`getWebhookInfo` in `last_error_message`): Telegram ritenta più tardi, con tempi non documentati, e
+il primo /start sembra ignorato. Rimedio: un servizio di ping esterno (es. cron-job.org) che chiami
+`https://<servizio>.onrender.com/health` ogni 10 minuti, così il servizio non si spegne; acceso tutto
+il mese consuma circa 744 delle 750 ore gratuite. Nei log ogni update compare come
+`Update <id>: comando /start, chat <id>, ritardo <s> s`: il ritardo mostra le consegne ritentate.
 
 Il codice non dipende da Render: funziona su qualsiasi host che esegua un container ed esponga una porta HTTP
 (in quel caso imposta `WEBHOOK_BASE_URL`).

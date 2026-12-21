@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import logging
 import random
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from telegram import BotCommand, Update
 from telegram.error import TelegramError
@@ -17,6 +17,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 from telegram.request import BaseRequest
@@ -39,7 +40,33 @@ ALLOWED_UPDATES = [Update.MESSAGE, Update.CALLBACK_QUERY]
 RATE_LIMIT_RETRIES = 3
 
 
+def describe_update(update: Update, now: datetime) -> str:
+    """Riga di log di un update, senza testi né nomi: tipo, chat e ritardo di consegna.
+
+    Il ritardo (ora di arrivo meno ora del messaggio) mostra se Telegram ha dovuto
+    ritentare la consegna, per esempio mentre Render risvegliava il servizio.
+    """
+    chat = update.effective_chat.id if update.effective_chat else None
+    if update.callback_query is not None:
+        data = (update.callback_query.data or "").split(":")[0]
+        return f"Update {update.update_id}: pulsante {data or '?'}, chat {chat}"
+    message = update.effective_message
+    if message is not None:
+        text = message.text or ""
+        kind = f"comando {text.split()[0].split('@')[0]}" if text.startswith("/") else "messaggio"
+        delay = (now - message.date).total_seconds()
+        return f"Update {update.update_id}: {kind}, chat {chat}, ritardo {delay:.0f} s"
+    return f"Update {update.update_id}: altro tipo, chat {chat}"
+
+
+async def log_update(update: object, context: object) -> None:
+    if isinstance(update, Update):
+        logger.info(describe_update(update, datetime.now(UTC)))
+
+
 def register_handlers(app: Application, registry: Registry = COMMANDS) -> None:
+    # Gruppo -1: eseguito prima di tutti gli altri handler, non ne blocca nessuno.
+    app.add_handler(TypeHandler(Update, log_update), group=-1)
     for slash in registry.slash:
         app.add_handler(CommandHandler(list(slash.names), slash.handler))
 
