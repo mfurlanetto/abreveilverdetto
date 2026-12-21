@@ -6,11 +6,13 @@ altrimenti usa il long polling (sviluppo locale).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sys
 
 from .app import ALLOWED_UPDATES, build_application
 from .settings import ConfigError, Settings
+from .web import serve_webhook
 
 
 def configure_logging() -> None:
@@ -36,16 +38,7 @@ def main() -> int:
     app = build_application(settings)
     if settings.use_webhook:
         log.info("Avvio in modalità webhook su porta %d", settings.port)
-        app.run_webhook(
-            listen=settings.listen,
-            port=settings.port,
-            url_path=settings.webhook_path,
-            webhook_url=settings.webhook_url,
-            secret_token=settings.webhook_secret,
-            allowed_updates=ALLOWED_UPDATES,
-            # Mai True: con lo scale-to-zero l'update che risveglia l'istanza è in coda.
-            drop_pending_updates=False,
-        )
+        asyncio.run(serve_webhook(app, settings, ALLOWED_UPDATES))
     else:
         log.info("WEBHOOK_BASE_URL non impostato: avvio in long polling")
         app.run_polling(allowed_updates=ALLOWED_UPDATES)
