@@ -107,14 +107,15 @@ def _short(name: str) -> str:
 
 
 async def bravitutti(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Classifiche della chat: vittorie a 💯💯💯, vittorie/sconfitte a morra cinese e duello."""
+    """Classifiche della chat: 💯💯💯, morra cinese, duello e freccette."""
     d = deps(context)
     chat_id = update.effective_chat.id
     c100 = await d.storage.leaderboard(chat_id)
     morra = await d.storage.morra_leaderboard(chat_id)
     duels = await d.storage.duel_leaderboard(chat_id)
     fastest = await d.storage.fastest_fingers(chat_id)
-    if not c100 and not morra and not duels and not fastest:
+    dart_rows = await d.storage.darts_leaderboard(chat_id)
+    if not c100 and not morra and not duels and not fastest and not dart_rows:
         await update.effective_message.reply_text("Nessuna vittoria registrata in questa chat. Ancora.")
         return
 
@@ -130,6 +131,8 @@ async def bravitutti(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         sections.append(_wins_losses("DUELLO 🔫", duels))
     if fastest:
         sections.append(_fastest(fastest))
+    if dart_rows:
+        sections.append(_darts(dart_rows))
     await update.effective_message.reply_text("\n\n".join(sections), parse_mode=HTML)
 
 
@@ -153,6 +156,16 @@ def _wins_losses(title: str, rows: list[tuple[str, int, int]]) -> str:
     header = f"{'':<{width}}{'V':>4}{'S':>4}"
     lines = [f"{n + ':':<{width}}{w:>4}{lo:>4}" for n, (_, w, lo) in zip(names, rows, strict=True)]
     return f"<b>{title}</b> (V vinte, S perse)\n<pre>{esc(chr(10).join([header, *lines]))}</pre>"
+
+
+def _darts(rows: list[tuple[str, int, int, int]]) -> str:
+    """Vinte, perse e record di punti in una partita a freccette."""
+    names = [_short(name) for name, *_ in rows]
+    width = max(len(n) for n in names) + 2
+    header = f"{'':<{width}}{'V':>4}{'S':>4}{'R':>5}"
+    lines = [f"{n + ':':<{width}}{w:>4}{lo:>4}{best:>5}" for n, (_, w, lo, best) in zip(names, rows, strict=True)]
+    body = esc("\n".join([header, *lines]))
+    return f"<b>FRECCETTE 🎯</b> (V vinte, S perse, R record di punti)\n<pre>{body}</pre>"
 
 
 C100_ANSWER = Callback("c100", r"\d+:[yn]", on_c100)

@@ -235,3 +235,54 @@ async def test_duello_diti_piu_veloci(storage):
     assert await storage.fastest_fingers(CHAT, limit=1) == [("Bob", 210)]
     assert await storage.fastest_fingers(CHAT + 1) == []
     assert await storage.duel_leaderboard(CHAT) == [("Ada", 1, 0), ("Bob", 0, 1)]
+
+
+async def test_freccette_ciclo_completo_e_classifica(storage):
+    from abreveilverdetto import darts
+
+    g = await storage.create_darts(CHAT, 1, "Ada", NOW)
+    assert (g.status, g.deadline) == (darts.OPEN, NOW + darts.ACCEPT_TIMEOUT)
+    await storage.set_darts_message(g.id, 77)
+    assert (await storage.get_darts(g.id)).message_id == 77
+    assert await storage.next_darts_deadline() == NOW + darts.ACCEPT_TIMEOUT
+
+    g = await storage.apply_darts(g.id, lambda x: darts.accept(x, 2, "Bob", NOW))
+    for i, value in enumerate([6, 6, 6, 1, 1, 1] * 3):
+        user = g.user(g.to_throw)
+        g = await storage.apply_darts(g.id, lambda x, u=user: darts.start_throw(x, u, NOW))
+        g = await storage.apply_darts(g.id, lambda x, v=value, m=i: darts.record_throw(x, v, 1000 + m, NOW))
+        if darts.turn_over(g):
+            g = await storage.apply_darts(g.id, darts.clear_dice)
+    assert g.status == darts.FINISHED and (await storage.get_darts(g.id)).throws == g.throws
+    assert await storage.darts_leaderboard(CHAT) == [("Ada", 1, 0, 450), ("Bob", 0, 1, 0)]
+    assert await storage.next_darts_deadline() is None
+
+    # Seconda partita: il record resta il massimo, le vittorie si sommano
+    g2 = await storage.create_darts(CHAT, 2, "Bob", NOW)
+    g2 = await storage.apply_darts(g2.id, lambda x: darts.accept(x, 1, "Ada", NOW))
+    for value in [2, 2, 2, 3, 3, 3] * 3:
+        user = g2.user(g2.to_throw)
+        g2 = await storage.apply_darts(g2.id, lambda x, u=user: darts.start_throw(x, u, NOW))
+        g2 = await storage.apply_darts(g2.id, lambda x, v=value: darts.record_throw(x, v, None, NOW))
+    assert await storage.darts_leaderboard(CHAT) == [("Ada", 2, 0, 450), ("Bob", 0, 2, 45)]
+
+    with pytest.raises(darts.DartsError):
+        await storage.apply_darts(g.id, lambda x: darts.cancel(x, 1, NOW))
+    with pytest.raises(darts.DartsError):
+        await storage.apply_darts(999_999, lambda x: x)
+
+
+async def test_freccette_scadenze_e_purge(storage):
+    from abreveilverdetto import darts
+
+    g = await storage.create_darts(CHAT, 1, "Ada", NOW)
+    assert await storage.due_darts(NOW) == []
+    later = NOW + darts.ACCEPT_TIMEOUT
+    assert [x.id for x in await storage.due_darts(later)] == [g.id]
+    g = await storage.apply_darts(g.id, lambda x: darts.expire(x, later))
+    assert g.status == darts.EXPIRED and await storage.due_darts(later) == []
+
+    old = await storage.create_darts(CHAT, 1, "Ada", NOW - timedelta(days=10))
+    assert await storage.purge_games(NOW - timedelta(days=7)) >= 1
+    assert await storage.get_darts(old.id) is None
+    assert await storage.get_darts(g.id) is not None

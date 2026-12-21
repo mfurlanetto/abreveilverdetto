@@ -19,6 +19,7 @@ from .dizionario import parola
 from .duello import DUEL_ACTION, duello_menu
 from .external import cocktail, comune, covid, nazione, pokemon
 from .fibonacci import fibonacci_menu
+from .freccette import DARTS_ACTION, freccette_menu
 from .images import MAGIC_PICK, bimbe, conte, magic, santi, torta
 from .montagna import montagna
 from .morra import MORRA_ACTION, morra_menu
@@ -103,6 +104,7 @@ COMMANDS = Registry(
         MenuCommand("morra", "✊ MORRA", morra_menu, row=0, callbacks=(MORRA_ACTION,), group="giochi"),
         MenuCommand("duello", "🔫 DUELLO", duello_menu, row=0, callbacks=(DUEL_ACTION,), group="giochi"),
         MenuCommand("c100", "💯 💯 💯", c100_menu, row=0, callbacks=(C100_ANSWER,), group="giochi"),
+        MenuCommand("freccette", "🎯 FRECCETTE", freccette_menu, row=1, callbacks=(DARTS_ACTION,), group="giochi"),
         # Sottomenu 🗺 GEOGRAFIA
         MenuCommand("nazione", "🌍 NAZIONE", nazione, row=0, group="geografia"),
         MenuCommand("comune", "🏙 COMUNE", comune, row=0, group="geografia"),
@@ -111,6 +113,6 @@ COMMANDS = Registry(
     # Solo i comandi senza pulsante: /start apre il menu, /bravitutti è solo slash per scelta.
     slash=(
         SlashCommand(("start", "menu"), start, "Apri il menu dei comandi"),
-        SlashCommand(("bravitutti",), bravitutti, "Classifiche di 💯💯💯, morra e duello in questa chat"),
+        SlashCommand(("bravitutti",), bravitutti, "Classifiche di 💯💯💯, morra, duello e freccette in questa chat"),
     ),
 )

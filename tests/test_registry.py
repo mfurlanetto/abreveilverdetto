@@ -16,13 +16,13 @@ def menu(key, row=0, callbacks=(), label=None):
 
 def test_registro_reale_valido_e_completo():
     reg = COMMANDS
-    assert len(reg.keys()) == 26
-    assert {cb.prefix for cb in reg.callbacks()} == {"cts", "magic", "c100", "morra", "duel"}
+    assert len(reg.keys()) == 27
+    assert {cb.prefix for cb in reg.callbacks()} == {"cts", "magic", "c100", "morra", "duel", "darts"}
     assert [len(r) for r in reg.layout()] == [3, 3, 3, 3, 3, 3, 2]
     assert [s.names for s in reg.slash] == [("start", "menu"), ("bravitutti",)]
     assert reg.groups() == ["main", "giochi", "geografia"]
     assert [[c.key for c in r] for r in reg.layout("geografia")] == [["nazione", "comune", "montagna"]]
-    assert [[c.key for c in r] for r in reg.layout("giochi")] == [["morra", "duello", "c100"]]
+    assert [[c.key for c in r] for r in reg.layout("giochi")] == [["morra", "duello", "c100"], ["freccette"]]
 
 
 def test_callback_data_validati():

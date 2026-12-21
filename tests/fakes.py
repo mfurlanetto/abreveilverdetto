@@ -64,6 +64,7 @@ class FakeBotAPI(BaseRequest):
     def __init__(self) -> None:
         self.calls: list[Call] = []
         self.fail: dict[str, str] = {}  # metodo -> descrizione BadRequest (una volta)
+        self.dice_values: list[int] = []  # valori dei prossimi sendDice (default 6)
         self._ids = itertools.count(1000)
 
     @property
@@ -127,6 +128,9 @@ class FakeBotAPI(BaseRequest):
         elif api_method == "sendAnimation":
             anim = {"file_id": f"ANIM_{n}", "file_unique_id": f"u{n}", "width": 1, "height": 1, "duration": 1}
             result = self._message(params["chat_id"], animation=anim)
+        elif api_method == "sendDice":
+            value = self.dice_values.pop(0) if self.dice_values else 6
+            result = self._message(params["chat_id"], dice={"emoji": params.get("emoji", "🎲"), "value": value})
         elif api_method in ("sendMessage", "editMessageText"):
             result = self._message(params.get("chat_id", 1), text=params.get("text", ""))
         else:

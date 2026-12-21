@@ -121,7 +121,7 @@ async def test_sottomenu_giochi_e_indietro(h):
     call = h.api.last("editMessageText")
     assert call.params["text"] == "🎮 Scegli un gioco:"
     rows = [[b["text"] for b in row] for row in call.params["reply_markup"]["inline_keyboard"]]
-    assert rows == [["✊ MORRA", "🔫 DUELLO", "💯 💯 💯"], ["⬅ INDIETRO"]]
+    assert rows == [["✊ MORRA", "🔫 DUELLO", "💯 💯 💯"], ["🎯 FRECCETTE"], ["⬅ INDIETRO"]]
     assert buttons(call)[-1]["callback_data"] == "menu:main"
     await h.click("menu:main")
     back = h.api.last("editMessageText")
@@ -390,7 +390,7 @@ async def test_tutte_le_etichette_dei_pulsanti_in_maiuscolo(h):
         for row in c.params["reply_markup"].get("inline_keyboard", [])
         for b in row
     ]
-    assert len(labels) == 20 + 2 + 6 + 2 + 4 + 4
+    assert len(labels) == 20 + 2 + 6 + 2 + 5 + 4
     assert all(label == label.upper() for label in labels), [x for x in labels if x != x.upper()]
 
 
@@ -780,3 +780,103 @@ async def test_bravitutti_solo_morra(h):
     board = h.api.last("sendMessage").params["text"]
     assert "HIGHSCORES" not in board  # nessuna vittoria a 💯💯💯
     assert "<pre>          V   S\nAlice:    1   0\nBob:      0   1</pre>" in board
+
+
+def darts_buttons(h):
+    return [b["callback_data"] for b in buttons(h.api.last("editMessageText"))]
+
+
+@pytest.fixture
+def no_reveal(monkeypatch):
+    from abreveilverdetto.commands import freccette
+
+    monkeypatch.setattr(freccette, "DICE_REVEAL", 0)
+
+
+async def test_freccette_partita_completa_e_classifica(h, no_reveal):
+    await h.click("menu:freccette")
+    text = h.api.last("editMessageText").params["text"]
+    assert text.startswith("🎯 <b>FRECCETTE</b>\nA breve qualcuno accetterà la sfida.")
+    assert "centro 50, 25, 15, 10, 5, fuori 0" in text
+    accept, cancel = darts_buttons(h)
+    game_id = accept.split(":")[1]
+    assert (accept, cancel) == (f"darts:{game_id}:a", f"darts:{game_id}:x")
+
+    await h.click(accept, user=BOB)
+    assert last_answer(h) == "Sfida accettata: inizia Alice"
+    throw = f"darts:{game_id}:t"
+    assert darts_buttons(h) == [throw]
+    assert "Turno 1/3: tocca a <b>Alice</b> (freccetta 1/3)" in h.api.last("editMessageText").params["text"]
+
+    await h.click(throw, user=BOB)
+    assert last_answer(h) == "Tocca a Alice"
+    await h.click(throw, user=CARL)
+    assert last_answer(h) == "Non stai giocando questa partita"
+
+    h.api.dice_values = [6, 5, 4]
+    for _ in range(3):
+        await h.click(throw, user=ALICE)
+        assert last_answer(h) == "🎯 Lancio!"
+    dice = [c for c in h.api.calls if c.method == "sendDice"]
+    assert [c.params["emoji"] for c in dice] == ["🎯"] * 3 and dice[0].params["chat_id"] == CHAT
+    deleted = h.api.last("deleteMessages").params
+    assert deleted["chat_id"] == CHAT and len(deleted["message_ids"]) == 3
+    text = h.api.last("editMessageText").params["text"]
+    assert "<b>Alice 90 – 0 Bob &lt;3</b>" in text and "Alice: 50 25 15" in text
+    assert "Turno 1/3: tocca a <b>Bob &lt;3</b> (freccetta 1/3)" in text
+
+    # Resto della partita: Bob sempre fuori bersaglio, Alice sempre 5 punti
+    h.api.dice_values = [1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1]
+    for user in [BOB] * 3 + [ALICE] * 3 + [BOB] * 3 + [ALICE] * 3 + [BOB] * 3:
+        await h.click(throw, user=user)
+    final = h.api.last("editMessageText").params
+    assert "<b>Alice 120 – 0 Bob &lt;3</b>" in final["text"] and "🏆 <b>Vince Alice!</b>" in final["text"]
+    assert not final.get("reply_markup")
+    await h.click(throw, user=BOB)
+    assert last_answer(h) == "Partita già finita"
+
+    await h.text("/bravitutti")
+    board = h.api.last("sendMessage").params["text"]
+    assert "<b>FRECCETTE 🎯</b> (V vinte, S perse, R record di punti)" in board
+    assert "<pre>           V   S    R\nAlice:     1   0  120\nBob &lt;3:    0   1    0</pre>" in board
+
+
+async def test_freccette_lancio_non_partito_restituisce_il_turno(h, no_reveal):
+    from abreveilverdetto import darts
+
+    await h.click("menu:freccette")
+    accept = darts_buttons(h)[0]
+    game_id = int(accept.split(":")[1])
+    await h.click(accept, user=BOB)
+    h.api.fail["sendDice"] = "Bad Request: not enough rights to send dice"
+    await h.click(f"darts:{game_id}:t", user=ALICE)
+    game = await h.storage.get_darts(game_id)
+    assert (game.status, game.values) == (darts.PLAYING, [])
+    await h.click(f"darts:{game_id}:t", user=ALICE)  # riprova: ora va
+    assert (await h.storage.get_darts(game_id)).values == [6]
+
+
+async def test_freccette_scadenza_cancella_tabellone_e_freccette(h, no_reveal):
+    from abreveilverdetto import darts
+    from abreveilverdetto.commands.freccette import on_darts_deadline
+
+    d = h.app.bot_data["deps"]
+    await h.click("menu:freccette")
+    accept = darts_buttons(h)[0]
+    game_id = int(accept.split(":")[1])
+    await h.click(accept, user=BOB)
+    await h.click(f"darts:{game_id}:t", user=ALICE)  # un 🎯 in chat, turno non finito
+    game = await h.storage.get_darts(game_id)
+    assert len(game.dice_messages) == 1
+    assert await on_darts_deadline(h.app.bot, d, game.deadline - timedelta(seconds=1)) == game.deadline
+    assert await on_darts_deadline(h.app.bot, d, game.deadline) is None
+    assert (await h.storage.get_darts(game_id)).status == darts.EXPIRED
+    assert h.api.last("deleteMessages").params["message_ids"] == game.dice_messages
+    assert h.api.last("deleteMessage").params["message_id"] == 77
+    await h.click(f"darts:{game_id}:t", user=ALICE)
+    assert last_answer(h) == "Partita annullata: Alice non ha lanciato in tempo"
+
+
+async def test_freccette_in_privato(h):
+    await h.click("menu:freccette", chat={"id": 5, "type": "private"})
+    assert "si giocano in due" in h.api.last("editMessageText").params["text"]
