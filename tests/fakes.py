@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from telegram.error import NetworkError
 from telegram.request import BaseRequest, RequestData
 
 from abreveilverdetto.services import CovidReport, Pokemon, RateLimitedError, ServiceError, Weather
@@ -64,6 +65,7 @@ class FakeBotAPI(BaseRequest):
     def __init__(self) -> None:
         self.calls: list[Call] = []
         self.fail: dict[str, str] = {}  # metodo -> descrizione BadRequest (una volta)
+        self.network_fail: set[str] = set()  # metodi che falliscono per errore di rete (una volta)
         self.dice_values: list[int] = []  # valori dei prossimi sendDice (default 6)
         self._ids = itertools.count(1000)
 
@@ -102,6 +104,9 @@ class FakeBotAPI(BaseRequest):
             params["reply_markup"] = json.loads(params["reply_markup"])
         self.calls.append(Call(api_method, params))
 
+        if api_method in self.network_fail:
+            self.network_fail.discard(api_method)
+            raise NetworkError("httpx.ConnectError: ")
         if api_method in self.fail:
             description = self.fail.pop(api_method)
             return 400, json.dumps({"ok": False, "error_code": 400, "description": description}).encode()

@@ -63,7 +63,9 @@ Il lancio è il 🎯 animato di Telegram ([`sendDice`](https://core.telegram.org
 1-6 estratto da Telegram): lo invia il bot quando chi è di turno preme 🎯 LANCIA, quindi non si può
 truccare né inoltrare. Punti: 6 (centro) 50, 5 → 25, 4 → 15, 3 → 10, 2 → 5, 1 (fuori) 0; il
 significato dei valori non è documentato da Telegram. Il punteggio compare dopo l'animazione (stima
-di 3,5 secondi) e a fine turno i 🎯 vengono cancellati con una sola chiamata. Sfida da accettare entro
+di 3,5 secondi) e a fine turno i 🎯 vengono cancellati uno per uno con `deleteMessage` (non
+`deleteMessages`, che salta in silenzio i messaggi non cancellabili); nel log compare
+`🎯 della partita N: cancellati X su Y (id …)` e, per ogni errore, il motivo dato da Telegram. Sfida da accettare entro
 5 minuti, 60 secondi per lanciare: altrimenti la partita è annullata (non conta in classifica) e i
 messaggi cancellati. `/bravitutti` mostra vinte, perse e record di punti in una partita (solo i 9
 lanci regolari). Battute finali in `data/freccette_battute.json`.
