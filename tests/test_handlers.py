@@ -819,8 +819,9 @@ async def test_freccette_partita_completa_e_classifica(h, no_reveal):
         assert last_answer(h) == "🎯 Lancio!"
     dice = [c for c in h.api.calls if c.method == "sendDice"]
     assert [c.params["emoji"] for c in dice] == ["🎯"] * 3 and dice[0].params["chat_id"] == CHAT
-    deleted = h.api.last("deleteMessages").params
-    assert deleted["chat_id"] == CHAT and len(deleted["message_ids"]) == 3
+    deleted = [c.params for c in h.api.calls if c.method == "deleteMessage"]
+    assert len({p["message_id"] for p in deleted}) == 3
+    assert {p["chat_id"] for p in deleted} == {CHAT}
     text = h.api.last("editMessageText").params["text"]
     assert "<b>Alice 90 – 0 Bob &lt;3</b>" in text and "Alice: 50 25 15" in text
     assert "Turno 1/3: tocca a <b>Bob &lt;3</b> (freccetta 1/3)" in text
@@ -871,10 +872,41 @@ async def test_freccette_scadenza_cancella_tabellone_e_freccette(h, no_reveal):
     assert await on_darts_deadline(h.app.bot, d, game.deadline - timedelta(seconds=1)) == game.deadline
     assert await on_darts_deadline(h.app.bot, d, game.deadline) is None
     assert (await h.storage.get_darts(game_id)).status == darts.EXPIRED
-    assert h.api.last("deleteMessages").params["message_ids"] == game.dice_messages
-    assert h.api.last("deleteMessage").params["message_id"] == 77
+    deleted = [c.params["message_id"] for c in h.api.calls if c.method == "deleteMessage"]
+    assert deleted == [*game.dice_messages, 77]
     await h.click(f"darts:{game_id}:t", user=ALICE)
     assert last_answer(h) == "Partita annullata: Alice non ha lanciato in tempo"
+
+
+async def test_freccette_notifica_fallita_non_blocca_il_lancio(h, no_reveal):
+    from abreveilverdetto import darts
+
+    await h.click("menu:freccette")
+    accept = darts_buttons(h)[0]
+    game_id = int(accept.split(":")[1])
+    await h.click(accept, user=BOB)
+    h.api.network_fail.add("answerCallbackQuery")
+    await h.click(f"darts:{game_id}:t", user=ALICE)
+    game = await h.storage.get_darts(game_id)
+    assert (game.status, game.values) == (darts.PLAYING, [6])
+    assert "sendDice" in h.api.methods()
+
+
+async def test_freccette_cancellazione_parziale_dei_dadi(h, no_reveal, caplog):
+    await h.click("menu:freccette")
+    accept = darts_buttons(h)[0]
+    game_id = int(accept.split(":")[1])
+    await h.click(accept, user=BOB)
+    for _ in range(2):
+        await h.click(f"darts:{game_id}:t", user=ALICE)
+    h.api.fail["deleteMessage"] = "Bad Request: message can't be deleted"
+    with caplog.at_level("INFO", logger="abreveilverdetto.commands.freccette"):
+        await h.click(f"darts:{game_id}:t", user=ALICE)
+    assert len([c for c in h.api.calls if c.method == "deleteMessage"]) == 3
+    assert "non cancellato: Message can't be deleted" in caplog.text
+    assert f"🎯 della partita {game_id}: cancellati 2 su 3" in caplog.text
+    game = await h.storage.get_darts(game_id)
+    assert game.dice_messages == [] and game.to_throw == 2
 
 
 async def test_freccette_in_privato(h):

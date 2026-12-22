@@ -5,8 +5,13 @@ valore lo estrae Telegram e nessuno può inoltrare un 🎯 fortunato da un'altra
 Il punteggio viene mostrato solo dopo l'animazione (DICE_REVEAL secondi: la durata
 dell'animazione non è documentata, il valore è una stima).
 
-Ogni lancio è un messaggio: a fine turno i 🎯 del turno vengono cancellati con una
-sola chiamata (deleteMessages), così nel gruppo resta solo il tabellone.
+Ogni lancio è un messaggio: a fine turno i 🎯 del turno vengono cancellati, così nel
+gruppo resta solo il tabellone. Si usa deleteMessage uno per uno e non deleteMessages:
+quest'ultimo salta in silenzio i messaggi che non riesce a cancellare
+(https://core.telegram.org/bots/api#deletemessages), mentre deleteMessage dice perché.
+
+Le notifiche dei bottoni (answerCallbackQuery) non sono indispensabili: se falliscono
+(es. errore di rete) la mossa va avanti lo stesso.
 """
 
 from __future__ import annotations
@@ -136,13 +141,27 @@ async def _show(bot: Bot, game: DartsGame, text: str) -> None:
             raise
 
 
-async def _delete_dice(bot: Bot, game: DartsGame) -> None:
-    if not game.dice_messages:
-        return
+async def _answer(query: CallbackQuery, text: str) -> None:
     try:
-        await bot.delete_messages(game.chat_id, game.dice_messages)
-    except TelegramError as exc:  # non indispensabile: restano solo dei 🎯 in chat
-        logger.info("🎯 della partita %d non cancellati: %s", game.id, exc)
+        await query.answer(text)
+    except TelegramError as exc:
+        logger.warning("Notifica del bottone delle freccette non inviata: %s", exc)
+
+
+async def _delete_dice(bot: Bot, game: DartsGame) -> None:
+    """Cancella i 🎯 del turno; non indispensabile, quindi gli errori finiscono solo nel log."""
+    ids = game.dice_messages
+    if not ids:
+        return
+    results = await asyncio.gather(
+        *(bot.delete_message(game.chat_id, message_id) for message_id in ids), return_exceptions=True
+    )
+    failed = {i: r for i, r in zip(ids, results, strict=True) if isinstance(r, BaseException)}
+    for message_id, exc in failed.items():
+        if not isinstance(exc, TelegramError):
+            raise exc
+        logger.warning("🎯 %d della partita %d non cancellato: %s", message_id, game.id, exc)
+    logger.info("🎯 della partita %d: cancellati %d su %d (id %s)", game.id, len(ids) - len(failed), len(ids), ids)
 
 
 async def remove_expired(bot: Bot, game: DartsGame, battute: list[str]) -> None:
@@ -194,10 +213,10 @@ async def on_darts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     game = await d.storage.get_darts(game_id)
     if game is None:
-        await query.answer("Partita non trovata")
+        await _answer(query, "Partita non trovata")
         return
     if game.is_expired(now):  # il timer non è ancora passato: si annulla qui
-        await query.answer(darts.expired_notice(game))
+        await _answer(query, darts.expired_notice(game))
         try:
             expired = await d.storage.apply_darts(game_id, lambda g: darts.expire(g, now))
         except DartsError:
@@ -214,14 +233,14 @@ async def on_darts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             notice = "Sfida annullata"
         else:
             new = await d.storage.apply_darts(game_id, lambda g: darts.start_throw(g, user.id, now))
-            await query.answer("🎯 Lancio!")
+            await _answer(query, "🎯 Lancio!")
             await _throw(query, d, new, battute)
             return
     except DartsError as exc:
-        await query.answer(str(exc))
+        await _answer(query, str(exc))
         return
 
-    await query.answer(notice)
+    await _answer(query, notice)
     await _show(query.get_bot(), new, render(new, d.rng, battute))
     _schedule(d, new)
 
