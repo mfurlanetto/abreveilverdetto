@@ -302,6 +302,14 @@ async def test_centocento_130_martin_garrix(h):
     assert h.api.last("sendAnimation").params["caption"].startswith("130 km/h!")
 
 
+async def test_centocento_180_centottanta(h):
+    h.rng.randranges = draws(80, 100)
+    await h.click("menu:c100")
+    game_id = buttons(h.api.last("editMessageText"))[0]["callback_data"].split(":")[1]
+    await h.click(f"c100:{game_id}:y")
+    assert h.api.last("sendAnimation").params["caption"] == "CENTOTTANTAAAAA"
+
+
 async def test_record_di_un_altro_utente_e_classifica(h):
     h.rng.randranges = draws(80)
     await h.click("menu:c100")

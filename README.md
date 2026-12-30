@@ -74,7 +74,7 @@ lanci regolari). Battute finali in `data/freccette_battute.json`.
 Ogni tiro vale un multiplo di 5 tra 5 e 100. Dopo il primo tiro si può tentare un secondo giro:
 vince chi fa **esattamente 100**. Un tentativo al minuto per utente; record giornaliero per chat
 (valore più alto ≤ 100, a parità vince chi ha usato meno giri, a parità assoluta resta il primo).
-Solo chi ha avviato la partita può premere "Yes/No".
+Solo chi ha avviato la partita può premere "Yes/No". Alcune somme hanno una GIF dedicata (es. 130 e 180).
 
 ## Architettura
 

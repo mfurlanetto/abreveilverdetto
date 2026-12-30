@@ -23,6 +23,7 @@ def test_pick_animation():
     assert game.pick_animation(100, 1) is game.WIN_ANIMATION
     assert game.pick_animation(100, 2) is game.WIN_ANIMATION
     assert game.pick_animation(130, 2).file.endswith("130_MartinGarrix.gif")
+    assert game.pick_animation(180, 2) == game.Animation("centocentocento/180_freccette.gif", "CENTOTTANTAAAAA")
     assert game.pick_animation(95, 2) is game.SO_CLOSE_ANIMATION
     assert game.pick_animation(105, 2) is game.SO_CLOSE_ANIMATION
     assert game.pick_animation(95, 1) is None

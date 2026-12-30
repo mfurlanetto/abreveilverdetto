@@ -35,6 +35,7 @@ class Animation:
 SPECIAL_VALUES = {
     118: Animation("centocentocento/118.gif", "118! Chiamate un po' il 118!"),
     130: Animation("centocentocento/130_MartinGarrix.gif", "130 km/h! Martin Garrix! The Animals! Si volaaaaaaaaaa"),
+    180: Animation("centocentocento/180_freccette.gif", "CENTOTTANTAAAAA"),
 }
 WIN_ANIMATION = Animation("centocentocento/Iva_Zanicchi_CAGA_in_diretta.gif")
 SO_CLOSE_ANIMATION = Animation("centocentocento/Mr_Bean_Middle_Finger.gif")

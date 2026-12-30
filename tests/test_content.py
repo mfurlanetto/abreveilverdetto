@@ -47,6 +47,7 @@ def test_media_speciali_esistono(content):
         "others/15e18.png",
         "centocentocento/118.gif",
         "centocentocento/130_MartinGarrix.gif",
+        "centocentocento/180_freccette.gif",
         "centocentocento/Iva_Zanicchi_CAGA_in_diretta.gif",
         "centocentocento/Mr_Bean_Middle_Finger.gif",
     ]:
